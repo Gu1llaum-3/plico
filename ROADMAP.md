@@ -279,6 +279,42 @@ Node à l'exécution ni CDN. Le modèle d'embarquement d'agent à reprendre de
       recommandée. Pas de restic intégré : l'envoi hors site reste un hook.
       À faire après les étapes 1 à 3 (même périmètre que `decommission`).
 
+### Étape 6 — retour d'expérience de l'installation Fairzone (documentation)
+
+Constats d'une première installation réelle de v0.2.0 sur portainer. Les
+tickets D1, D3, D4 et D5 sont de la doc ; D2 est le seul qui touche au code.
+
+- [ ] **D1 Jetons (doc)** : `docs/concepts/authentication.md`. Séparer les deux
+      jetons et expliquer pourquoi : GHCR exige un jeton classic avec
+      `read:packages` seul ; git se contente d'un jeton fine-grained
+      `Contents: read` sur un seul dépôt. Remplacer les exemples `ghp_xxx`
+      ambigus. À confirmer dans la doc GitHub avant publication.
+- [ ] **D2 Vérifier les accès** : `plico validate` contrôle la syntaxe et la
+      présence des jetons, pas qu'ils fonctionnent. Court terme : une étape
+      « vérifier les accès » dans `getting-started/installation.md`. Plus tard :
+      `plico validate --online` (opt-in, réseau) qui fait un `ls-remote` par
+      dépôt et une connexion au registre, sans jamais afficher les secrets.
+- [ ] **D3 Reprendre une stack lancée à la main** : section de migration (à
+      côté de `moving-stateful-stacks.md`). Arrêter le projet compose existant ;
+      traiter le conflit de `container_name` ; garder les données en fixant le
+      nom du volume (`name:`) ou en le déclarant `external: true` ; rappeler que
+      le nom du projet compose vient du nom de la stack ; ranger l'ancien clone
+      et l'ancienne image.
+- [ ] **D4 Outils de mise à jour automatique** : Watchtower, Diun en mode
+      `update`, etc. contredisent l'image épinglée par plico s'ils surveillent
+      tous les conteneurs. Note à ajouter : exclure les conteneurs gérés (label
+      Watchtower à vérifier dans sa doc) ou ne lancer ces outils qu'en mode
+      notification.
+- [ ] **D5 Emplacement des sauvegardes** : les hooks tournent avec
+      `HOME=/var/lib/plico` (à confirmer dans l'unité systemd d'`install.sh`).
+      Une sauvegarde écrite dans `$HOME/backups` finit dans
+      `/var/lib/plico/backups`, lisible par l'utilisateur `plico` seulement.
+      Documenter `sudo ls -l /var/lib/plico/backups/<stack>` et une restauration
+      type. Recoupe T0.4 : à traiter ensemble.
+
+Ordre suggéré : D1 et D5 (doc seule, D5 partiellement couvert par T0.4), puis D3
+et D4, puis D2 en dernier.
+
 ### Hors périmètre de cette spec
 
 - **Hub central multi-agents** (agents en connexion sortante, mTLS, hub limité à
