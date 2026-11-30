@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -39,7 +40,7 @@ func ResolveSocket(path string) (string, error) {
 		return "", fmt.Errorf("%s: %s: %w", path, field, err)
 	}
 	if field == "base_dir" {
-		value = filepath.Join(value, "plico.sock")
+		value = defaultSocket(runtime.GOOS, value)
 	}
 	if !filepath.IsAbs(value) {
 		return "", fmt.Errorf("%s: %s must resolve to an absolute path, got %q", path, field, value)

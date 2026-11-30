@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -69,8 +70,8 @@ func TestLoadValidConfigWithDefaults(t *testing.T) {
 	if cfg.StateFile != "/opt/docker/state.json" {
 		t.Errorf("state_file legacy default = %q", cfg.StateFile)
 	}
-	if cfg.Api.Socket != "/opt/docker/plico.sock" {
-		t.Errorf("api.socket legacy default = %q", cfg.Api.Socket)
+	if want := defaultSocket(runtime.GOOS, "/opt/docker"); cfg.Api.Socket != want {
+		t.Errorf("api.socket default = %q, want %q", cfg.Api.Socket, want)
 	}
 	web := cfg.Stacks[0]
 	// compose_file is no longer defaulted at Load — it resolves in config.Merge

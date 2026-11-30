@@ -58,6 +58,9 @@ Outbound dead-man's switch. See [Monitoring](../concepts/monitoring.md).
 socket = "/run/plico/plico.sock"   # volatile unix socket for the client CLI
 ```
 
+When `socket` is unset, the default is `/run/plico/plico.sock` on Linux and
+`<base_dir>/plico.sock` on other systems.
+
 ## Notifications
 
 Three channel types, each with an optional `events` list (see

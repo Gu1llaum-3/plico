@@ -5,9 +5,11 @@ icon: lucide/move-right
 
 # Migrating from the historical layout
 
-Older configurations without `state_file` or `[api].socket` keep the exact
-historical layout under `base_dir`. An upgrade **never moves anything
-automatically**. To migrate to the split [system layout](layout.md):
+Older configurations without `state_file` keep the historical state location
+under `base_dir`. The client socket now defaults to `/run/plico/plico.sock` on
+Linux; a config that relied on `<base_dir>/plico.sock` keeps it only if it sets
+`[api].socket` explicitly. An upgrade **never moves anything automatically**.
+To migrate to the split [system layout](layout.md):
 
 1. **Stop plico.**
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -59,8 +60,19 @@ func (h HeartbeatConfig) IntervalOr(fallback time.Duration) time.Duration {
 
 type ApiConfig struct {
 	// Socket is the unix socket the client CLI talks to (F24).
-	// Default: <base_dir>/plico.sock.
+	// Default: see defaultSocket.
 	Socket string `toml:"socket"`
+}
+
+// defaultSocket is the client socket used when [api].socket is unset: the
+// volatile runtime directory on Linux, where the installer and the systemd
+// unit (RuntimeDirectory=plico) put it, and base_dir elsewhere for dev hosts.
+// The daemon and the CLI both resolve through here, so they always agree.
+func defaultSocket(goos, baseDir string) string {
+	if goos == "linux" {
+		return "/run/plico/plico.sock"
+	}
+	return filepath.Join(baseDir, "plico.sock")
 }
 
 type NtfyConfig struct {
@@ -366,7 +378,7 @@ func (c *Config) applyDefaults() {
 		c.Heartbeat.Interval = &Duration{30 * time.Second} // unset → default; explicit 0 stays 0 (rejected in Validate)
 	}
 	if c.Api.Socket == "" && c.BaseDir != "" {
-		c.Api.Socket = filepath.Join(c.BaseDir, "plico.sock")
+		c.Api.Socket = defaultSocket(runtime.GOOS, c.BaseDir)
 	}
 	if c.StateFile == "" && c.BaseDir != "" {
 		c.StateFile = filepath.Join(c.BaseDir, "state.json")

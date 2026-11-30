@@ -129,5 +129,6 @@ Print the plico version.
 
 Client commands only read `base_dir` and `[api].socket` — they do **not** need
 the git/ntfy tokens that live in the systemd environment. `--socket` bypasses
-the config entirely. The recommended socket is `/run/plico/plico.sock`; the
-historical fallback is `<base_dir>/plico.sock`.
+the config entirely. When `[api].socket` is unset, the socket is
+`/run/plico/plico.sock` on Linux and `<base_dir>/plico.sock` elsewhere (dev
+hosts) — the same rule the daemon uses.

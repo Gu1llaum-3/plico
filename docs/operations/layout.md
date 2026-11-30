@@ -40,6 +40,6 @@ with the installer's `--operator USER` (see [Upgrades](upgrades.md)).
 
 ## Older layouts
 
-Configurations without `state_file` or `[api].socket` keep the exact historical
-layout under `base_dir`. To move to the split layout, see
-[Migrating older installs](migration.md).
+Configurations without `state_file` keep the historical state location under
+`base_dir`. The socket defaults to `/run/plico/plico.sock` on Linux. To move to
+the split layout, see [Migrating older installs](migration.md).
