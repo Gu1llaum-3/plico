@@ -127,3 +127,23 @@ repo = "https://example.com/r.git"`)
 		t.Errorf("ResolveSocket = %q, daemon default = %q", got, want)
 	}
 }
+
+// On Linux the default does not depend on base_dir, so a client whose
+// environment lacks the variables base_dir uses must still find the daemon.
+// Elsewhere the socket lives under base_dir and the variable is required.
+func TestResolveSocketDefaultIgnoresUnusedBaseDir(t *testing.T) {
+	t.Parallel()
+	path := writeConfig(t, `base_dir = "${UNSET_BASE_DIR}"`)
+
+	got, err := resolveSocket("linux", path)
+	if err != nil {
+		t.Fatalf("linux: %v", err)
+	}
+	if want := "/run/plico/plico.sock"; got != want {
+		t.Errorf("linux: got %q, want %q", got, want)
+	}
+
+	if _, err := resolveSocket("darwin", path); err == nil || !strings.Contains(err.Error(), "UNSET_BASE_DIR") {
+		t.Errorf("darwin: error = %v, want containing UNSET_BASE_DIR", err)
+	}
+}

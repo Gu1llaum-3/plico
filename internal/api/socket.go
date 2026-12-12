@@ -89,6 +89,10 @@ func NewSocket(cfg *config.Config, sched *scheduler.Scheduler, store *state.Stor
 func (s *SocketServer) Listen() error {
 	path := s.cfg.Api.Socket
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("socket directory %s does not exist: systemd creates /run/plico through RuntimeDirectory=plico; "+
+			"without systemd, create the directory or set [api].socket: %w", filepath.Dir(path), err)
+	}
 	if err != nil {
 		return fmt.Errorf("opening socket lock: %w", err)
 	}

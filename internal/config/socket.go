@@ -14,6 +14,10 @@ import (
 // the daemon. Daemon-only settings and secrets are deliberately not expanded
 // or validated: access to the Unix socket is the client's authorization.
 func ResolveSocket(path string) (string, error) {
+	return resolveSocket(runtime.GOOS, path)
+}
+
+func resolveSocket(goos, path string) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -35,12 +39,17 @@ func ResolveSocket(path string) (string, error) {
 	if value == "" {
 		return "", fmt.Errorf("%s: cannot locate daemon socket: set [api].socket or base_dir", path)
 	}
+	if field == "base_dir" && goos == "linux" {
+		// The Linux default does not depend on base_dir: do not fail on a
+		// variable that only the daemon's environment defines.
+		return defaultSocket(goos, value), nil
+	}
 	value, err = interpolateValue(value)
 	if err != nil {
 		return "", fmt.Errorf("%s: %s: %w", path, field, err)
 	}
 	if field == "base_dir" {
-		value = defaultSocket(runtime.GOOS, value)
+		value = defaultSocket(goos, value)
 	}
 	if !filepath.IsAbs(value) {
 		return "", fmt.Errorf("%s: %s must resolve to an absolute path, got %q", path, field, value)

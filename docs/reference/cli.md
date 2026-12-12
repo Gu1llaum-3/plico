@@ -117,6 +117,10 @@ Validate the configuration without starting the daemon. Prints how many stacks
 are configured and how many are scheduled. Run it before every
 `systemctl restart`.
 
+It does not check that the socket directory exists: systemd creates
+`/run/plico` only when the service starts. If the directory is missing at
+startup, `plico serve` exits with an error that says how to fix it.
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `-c, --config` | `/etc/plico/config.toml` | Config to validate. |
