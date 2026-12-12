@@ -259,6 +259,22 @@ func TestListenRefusesLiveDaemonSocket(t *testing.T) {
 	}
 }
 
+// Without systemd nothing creates the runtime directory: the error must tell
+// the operator what is missing and how to fix it.
+func TestListenExplainsMissingSocketDir(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(shortSocketDir(t), "missing")
+	err := socketServerAt(t, filepath.Join(dir, "plico.sock")).Listen()
+	if err == nil {
+		t.Fatal("Listen succeeded without a socket directory")
+	}
+	for _, want := range []string{dir, "does not exist", "RuntimeDirectory", "[api].socket"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
+}
+
 func TestConcurrentListenHasSingleWinner(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(shortSocketDir(t), "plico.sock")

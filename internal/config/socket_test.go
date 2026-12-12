@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,7 +22,7 @@ func TestResolveSocket(t *testing.T) {
 [[stack]]
 name = "ignored"
 repo = "https://example.com/repo.git"`,
-			want: "/opt/docker/plico.sock",
+			want: defaultSocket(runtime.GOOS, "/opt/docker"),
 		},
 		{
 			name: "explicit socket ignores unrelated secrets and invalid daemon fields",
@@ -88,5 +89,61 @@ socket = "plico.sock"`,
 				t.Errorf("ResolveSocket() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// The default socket is the volatile runtime directory on Linux (where the
+// installer and the systemd unit put it), and base_dir elsewhere, for dev
+// hosts. The daemon and the CLI must agree, so both use defaultSocket.
+func TestDefaultSocket(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		goos, baseDir, want string
+	}{
+		{"linux", "/opt/docker", "/run/plico/plico.sock"},
+		{"linux", "", "/run/plico/plico.sock"},
+		{"darwin", "/opt/docker", "/opt/docker/plico.sock"},
+	}
+	for _, tt := range tests {
+		if got := defaultSocket(tt.goos, tt.baseDir); got != tt.want {
+			t.Errorf("defaultSocket(%s, %q) = %q, want %q", tt.goos, tt.baseDir, got, tt.want)
+		}
+	}
+}
+
+// A config that names only base_dir must locate the same socket the daemon
+// would default to, so `plico status` reaches it.
+func TestResolveSocketDefaultMatchesDaemon(t *testing.T) {
+	t.Parallel()
+	path := writeConfig(t, `base_dir = "/opt/docker"
+[[stack]]
+name = "x"
+repo = "https://example.com/r.git"`)
+	got, err := ResolveSocket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := defaultSocket(runtime.GOOS, "/opt/docker"); got != want {
+		t.Errorf("ResolveSocket = %q, daemon default = %q", got, want)
+	}
+}
+
+// On Linux the default does not depend on base_dir, so a client whose
+// environment lacks the variables base_dir uses must still find the daemon.
+// Elsewhere the socket lives under base_dir and the variable is required.
+func TestResolveSocketDefaultIgnoresUnusedBaseDir(t *testing.T) {
+	t.Parallel()
+	path := writeConfig(t, `base_dir = "${UNSET_BASE_DIR}"`)
+
+	got, err := resolveSocket("linux", path)
+	if err != nil {
+		t.Fatalf("linux: %v", err)
+	}
+	if want := "/run/plico/plico.sock"; got != want {
+		t.Errorf("linux: got %q, want %q", got, want)
+	}
+
+	if _, err := resolveSocket("darwin", path); err == nil || !strings.Contains(err.Error(), "UNSET_BASE_DIR") {
+		t.Errorf("darwin: error = %v, want containing UNSET_BASE_DIR", err)
 	}
 }

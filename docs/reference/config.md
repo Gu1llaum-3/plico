@@ -58,6 +58,16 @@ Outbound dead-man's switch. See [Monitoring](../concepts/monitoring.md).
 socket = "/run/plico/plico.sock"   # volatile unix socket for the client CLI
 ```
 
+When `socket` is unset, the default is `/run/plico/plico.sock` on Linux and
+`<base_dir>/plico.sock` on other systems.
+
+On Linux, this has two consequences:
+
+- The socket directory must exist. systemd creates `/run/plico` through
+  `RuntimeDirectory=plico`; without systemd, create it or set `socket`.
+- To run several daemons on one host, set a different `socket` in each config.
+  With the shared default, the second daemon refuses to start.
+
 ## Notifications
 
 Three channel types, each with an optional `events` list (see

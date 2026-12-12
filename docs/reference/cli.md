@@ -117,6 +117,10 @@ Validate the configuration without starting the daemon. Prints how many stacks
 are configured and how many are scheduled. Run it before every
 `systemctl restart`.
 
+It does not check that the socket directory exists: systemd creates
+`/run/plico` only when the service starts. If the directory is missing at
+startup, `plico serve` exits with an error that says how to fix it.
+
 | Flag | Default | Meaning |
 |---|---|---|
 | `-c, --config` | `/etc/plico/config.toml` | Config to validate. |
@@ -129,5 +133,6 @@ Print the plico version.
 
 Client commands only read `base_dir` and `[api].socket` — they do **not** need
 the git/ntfy tokens that live in the systemd environment. `--socket` bypasses
-the config entirely. The recommended socket is `/run/plico/plico.sock`; the
-historical fallback is `<base_dir>/plico.sock`.
+the config entirely. When `[api].socket` is unset, the socket is
+`/run/plico/plico.sock` on Linux and `<base_dir>/plico.sock` elsewhere (dev
+hosts) — the same rule the daemon uses.

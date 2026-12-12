@@ -193,6 +193,10 @@ drift_interval = "5s"
 [health]
 listen = "127.0.0.1:$PORT"
 
+[api]
+# Explicit: the Linux default lives in /run/plico, which only systemd creates.
+socket = "$BASE/plico.sock"
+
 [heartbeat]
 url = "http://127.0.0.1:$HB_PORT/push"
 interval = "5s"
