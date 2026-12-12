@@ -90,8 +90,8 @@ func (s *SocketServer) Listen() error {
 	path := s.cfg.Api.Socket
 	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("socket directory %s does not exist: systemd creates /run/plico through RuntimeDirectory=plico; "+
-			"without systemd, create the directory or set [api].socket: %w", filepath.Dir(path), err)
+		return fmt.Errorf("socket directory %s does not exist: create it or change [api].socket "+
+			"(systemd only creates /run/plico, through RuntimeDirectory=plico): %w", filepath.Dir(path), err)
 	}
 	if err != nil {
 		return fmt.Errorf("opening socket lock: %w", err)
