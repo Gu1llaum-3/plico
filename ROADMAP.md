@@ -188,6 +188,150 @@ ci-dessous réduisent le rayon de souffle **sans toucher à la thèse
       stacks/SHA/topologie), et refuser un endpoint de notification `http://`
       porteur d'un token bearer (fuite en clair).
 
+## 🧭 v1.y — Politiques de déploiement, rollback, historique, plico web
+
+Spec issue de la mise en production de Fairzone (portainer, v0.2.0). Ordre
+validé : petites corrections → politiques → rollback/gel → historique → web
+(lecture puis actions) → snapshots. Rien n'est codé avant le ticket
+correspondant.
+
+**Positionnement.** Plico = déployer des stacks Compose sans risque :
+*(snapshot) → deploy → verify → rollback*. La sauvegarde n'est ni obligatoire
+ni le cœur du pitch : les hooks sont un mécanisme général (backup, dump,
+migration, maintenance, précondition), la sauvegarde n'en est qu'un exemple.
+README et docs à réaligner sur ce point.
+
+### Étape 0 — petites corrections
+
+- [x] **T0.1 Socket par défaut** : `/run/plico/plico.sock` sous Linux, comme
+      l'installeur et le service systemd. Aujourd'hui `config.go` place
+      `plico.sock` sous `base_dir`, donc dans `/opt/docker` au milieu des
+      clones (constaté en prod). Test de la valeur par défaut.
+- [ ] **T0.2 Sparse checkout monorepo** : cône sur `path` +
+      `--filter=blob:none`. Acceptation : la détection par chemin reste exacte
+      sur un clone partiel, sans télécharger tout le dépôt à chaque tick.
+- [ ] **T0.3 Guide backup hook** (doc) : exemple réel (export applicatif à
+      chaud, repli copie de volume à froid, vérification de l'en-tête SQLite,
+      `umask 077`, rotation, premier déploiement sans conteneur ni volume).
+- [ ] **T0.4 Accès opérateur aux logs et sauvegardes** : `plico logs --stack x`
+      via le socket (tampon borné des runs), et dossier de sauvegardes lisible
+      par le groupe `plico`. Le mode 0700 vient du hook côté dépôt : à traiter
+      dans le guide ou le hook, pas dans le démon.
+- [ ] **T0.5 Promotion staging → prod** (doc) : hook post-deploy de staging qui
+      déclenche la promotion (commit ou branche). Faisable tel quel.
+
+### Étape 1 — politiques `auto` / `manual`
+
+- [ ] **T1.1** Champ `policy` par stack, défaut global (surcharge comme
+      `schedule`). Dans les deux cas l'accès git est en **lecture seule**.
+- [ ] **T1.2** `auto` (défaut, comportement actuel) : git change → déploiement.
+      L'approbation éventuelle se fait en amont (PR/fusion sur la forge).
+- [ ] **T1.3** `manual` : fetch + diff, `deploy_queued` une fois par révision,
+      puis `plico sync --stack x`. Réutilise le chemin `check` hors fenêtre.
+- [ ] **Décision** : `sync` **ignore la fenêtre**. C'est une intention humaine
+      explicite : loud et notifiée comme `deploy-now`. La fenêtre continue de
+      s'appliquer à `auto`.
+
+### Étape 2 — rollback et gel
+
+- [ ] **T2.1** `plico rollback --stack x [--to rev]` : redéploie la dernière
+      révision réussie (ou celle donnée) depuis l'historique, en repassant par
+      le pre-hook (gate) et la vérification.
+- [ ] **T2.2** Le gel ne demande pas un état nouveau : un rollback en `auto`
+      force la stack en `manual`, persisté ; `resume` la repasse en `auto`.
+      Réutilise le mécanisme de l'étape 1 (une seule machine d'états).
+- [ ] **T2.3** `resume` refuse si HEAD git est la révision qui a échoué, sauf
+      `--force`.
+- [ ] **T2.4** `on_verify_failure = notify | rollback`, défaut `notify`. **Jamais
+      de restauration automatique des données** : remettre une ancienne image
+      après une migration peut casser l'application, et restaurer un volume perd
+      les écritures postérieures au snapshot. Restauration des données = commande
+      manuelle confirmée, plus tard.
+
+### Étape 3 — historique
+
+- [ ] **T3.1** Journal append-only borné (`history.jsonl`, plafond de taille),
+      **séparé de `state.json`** (réécrit en entier à chaque `Put`). Champs :
+      révision, date, déclencheur (git / sync / rollback / deploy-now), résultat,
+      durée, snapshot éventuel.
+- [ ] **T3.2** `plico history --stack x`, et source du `rollback` sans argument.
+
+### Étape 4 — plico web
+
+Interface **Svelte compilée et embarquée dans le binaire** (`go:embed`), sans
+Node à l'exécution ni CDN. Le modèle d'embarquement d'agent à reprendre de
+**plakkar** reste à préciser (voir « Points ouverts »).
+
+- [ ] **T4.1 Lecture seule** : écoute en loopback par défaut, accès par tunnel
+      SSH ou VPN. Pas d'écoute non-loopback sans authentification (ticket séparé).
+      Contenu : stacks, état, révision déployée vs git, en attente, historique,
+      snapshots, derniers logs de déploiement. `plico web` affiche l'URL.
+- [ ] **T4.2 Actions** : `sync`, `rollback`, `resume` exactement comme le CLI,
+      via le même socket API, sans nouveau privilège. Pas d'écriture HTTP tant
+      que CSRF et authentification ne sont pas traités.
+
+### Étape 5 — snapshot intégré (optionnel)
+
+- [ ] **T5.1** `snapshot_volumes = true` : arrêt propre de la stack (ou des
+      services listés), tar des **volumes nommés** du projet, redémarrage via le
+      déploiement. Bind mounts uniquement s'ils sont déclarés explicitement.
+      Coupure proportionnelle à la taille : le hook (dump à chaud) reste la voie
+      recommandée. Pas de restic intégré : l'envoi hors site reste un hook.
+      À faire après les étapes 1 à 3 (même périmètre que `decommission`).
+
+### Étape 6 — retour d'expérience de l'installation Fairzone (documentation)
+
+Constats d'une première installation réelle de v0.2.0 sur portainer. Les
+tickets D1, D3, D4 et D5 sont de la doc ; D2 est le seul qui touche au code.
+
+- [ ] **D1 Jetons (doc)** : `docs/concepts/authentication.md`. Séparer les deux
+      jetons et expliquer pourquoi : GHCR exige un jeton classic avec
+      `read:packages` seul ; git se contente d'un jeton fine-grained
+      `Contents: read` sur un seul dépôt. Remplacer les exemples `ghp_xxx`
+      ambigus. À confirmer dans la doc GitHub avant publication.
+- [ ] **D2 Vérifier les accès** : `plico validate` contrôle la syntaxe et la
+      présence des jetons, pas qu'ils fonctionnent. Court terme : une étape
+      « vérifier les accès » dans `getting-started/installation.md`. Plus tard :
+      `plico validate --online` (opt-in, réseau) qui fait un `ls-remote` par
+      dépôt et une connexion au registre, sans jamais afficher les secrets.
+- [ ] **D3 Reprendre une stack lancée à la main** : section de migration (à
+      côté de `moving-stateful-stacks.md`). Arrêter le projet compose existant ;
+      traiter le conflit de `container_name` ; garder les données en fixant le
+      nom du volume (`name:`) ou en le déclarant `external: true` ; rappeler que
+      le nom du projet compose vient du nom de la stack ; ranger l'ancien clone
+      et l'ancienne image.
+- [ ] **D4 Outils de mise à jour automatique** : Watchtower, Diun en mode
+      `update`, etc. contredisent l'image épinglée par plico s'ils surveillent
+      tous les conteneurs. Note à ajouter : exclure les conteneurs gérés (label
+      Watchtower à vérifier dans sa doc) ou ne lancer ces outils qu'en mode
+      notification.
+- [ ] **D5 Emplacement des sauvegardes** : les hooks tournent avec
+      `HOME=/var/lib/plico` (à confirmer dans l'unité systemd d'`install.sh`).
+      Une sauvegarde écrite dans `$HOME/backups` finit dans
+      `/var/lib/plico/backups`, lisible par l'utilisateur `plico` seulement.
+      Documenter `sudo ls -l /var/lib/plico/backups/<stack>` et une restauration
+      type. Recoupe T0.4 : à traiter ensemble.
+
+Ordre suggéré : D1 et D5 (doc seule, D5 partiellement couvert par T0.4), puis D3
+et D4, puis D2 en dernier.
+
+### Hors périmètre de cette spec
+
+- **Hub central multi-agents** (agents en connexion sortante, mTLS, hub limité à
+  sync/rollback/resume/view) : **reporté** tant que les étapes 2 à 4 ne servent
+  pas au quotidien sur plusieurs serveurs. Principe si un jour : agents → hub,
+  jamais l'inverse ; aucune commande arbitraire ; agents autonomes si le hub
+  tombe.
+- **Approbation par fusion git faite par plico** : écarté. Il faudrait des jetons
+  en écriture sur chaque dépôt ; l'approbation reste dans la forge.
+
+### Points ouverts
+
+- **Modèle d'agent « plakkar » pour plico web** : à préciser (lien ou
+  description) avant de figer T4.
+- **Passation de stacks avec données entre hôtes** : reste manuelle, voir
+  `docs/operations/moving-stateful-stacks.md`.
+
 ## 🌅 v2+ — Plus tard, peut-être
 
 - [ ] **Podman** : nouvelle implémentation de l'interface `compose.Runtime`
